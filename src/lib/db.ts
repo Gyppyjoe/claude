@@ -83,6 +83,18 @@ function initSchema(db: Database.Database) {
       source TEXT NOT NULL DEFAULT 'marblism',
       synced_at INTEGER NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS activities (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      type TEXT NOT NULL,
+      date TEXT NOT NULL,
+      duration_seconds INTEGER NOT NULL DEFAULT 0,
+      distance_meters REAL,
+      calories INTEGER,
+      source TEXT NOT NULL DEFAULT 'garmin',
+      synced_at INTEGER NOT NULL
+    );
   `)
 }
 
@@ -282,6 +294,48 @@ export function getAgentOutputs(limit = 20): import('./integrations/base').Agent
     status: r.status as string,
     createdAt: r.created_at as string,
     metadata: r.metadata ? JSON.parse(r.metadata as string) : undefined,
+  }))
+}
+
+export function saveActivity(activity: import('./integrations/base').Activity, source = 'garmin'): void {
+  const db = getDb()
+  db.prepare(`
+    INSERT INTO activities (id, name, type, date, duration_seconds, distance_meters, calories, source, synced_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET
+      name = excluded.name,
+      type = excluded.type,
+      date = excluded.date,
+      duration_seconds = excluded.duration_seconds,
+      distance_meters = COALESCE(excluded.distance_meters, distance_meters),
+      calories = COALESCE(excluded.calories, calories),
+      synced_at = excluded.synced_at
+  `).run(
+    activity.id,
+    activity.name,
+    activity.type,
+    activity.date,
+    activity.duration,
+    activity.distance ?? null,
+    activity.calories ?? null,
+    source,
+    Date.now()
+  )
+}
+
+export function getActivities(limit = 15): import('./integrations/base').Activity[] {
+  const db = getDb()
+  const rows = db.prepare(
+    'SELECT * FROM activities ORDER BY date DESC LIMIT ?'
+  ).all(limit) as Record<string, unknown>[]
+  return rows.map(r => ({
+    id: r.id as string,
+    name: r.name as string,
+    type: r.type as string,
+    date: r.date as string,
+    duration: r.duration_seconds as number,
+    distance: r.distance_meters as number | undefined,
+    calories: r.calories as number | undefined,
   }))
 }
 

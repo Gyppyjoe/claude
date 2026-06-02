@@ -1,5 +1,5 @@
 import type { Integration, TokenSet, Activity, HealthMetrics } from './base'
-import { getIntegrationTokens, saveIntegrationTokens, getHealthMetrics } from '../db'
+import { getIntegrationTokens, saveIntegrationTokens, getHealthMetrics, getActivities } from '../db'
 
 // Garmin uses OAuth2 with PKCE. The Health API is push-based: Garmin pushes
 // data to your webhook URL when a user's device syncs. We store incoming pushes
@@ -86,10 +86,14 @@ export const garminIntegration: Integration = {
     return getHealthMetrics(14)
   },
 
-  // Activities are fetched directly from the Garmin Health API on demand.
+  // Activities: if an OAuth token is available (Option A), fetch from the Health API.
+  // Otherwise fall back to the local SQLite table populated by scripts/garmin_sync.py (Option B).
   async fetchActivity(): Promise<Activity[]> {
     const token = await getValidToken()
-    if (!token) return []
+
+    if (!token) {
+      return getActivities(15)
+    }
 
     const uploadStartTimeInSeconds = Math.floor((Date.now() - 30 * 24 * 3600 * 1000) / 1000)
     const uploadEndTimeInSeconds = Math.floor(Date.now() / 1000)
@@ -99,7 +103,7 @@ export const garminIntegration: Integration = {
       { headers: { Authorization: `Bearer ${token}` } }
     )
 
-    if (!res.ok) return []
+    if (!res.ok) return getActivities(15)
     const data = await res.json()
 
     return (data || []).slice(0, 15).map((a: Record<string, unknown>) => ({
