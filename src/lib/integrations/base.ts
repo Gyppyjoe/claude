@@ -65,6 +65,30 @@ export interface Activity {
   calories?: number
 }
 
+export interface HealthMetrics {
+  date: string  // YYYY-MM-DD
+  steps?: number
+  heartRate?: { resting?: number; avg?: number; max?: number }
+  sleep?: { durationSeconds: number; score?: number; deepSeconds?: number; lightSeconds?: number; remSeconds?: number }
+  stress?: number       // 0-100
+  bodyBattery?: number  // 0-100 Garmin proprietary
+  hrv?: number          // ms RMSSD
+  spo2?: number         // percentage
+  calories?: number
+  activeMinutes?: number
+}
+
+export interface AgentOutput {
+  id: string
+  agentName: string
+  agentType: string   // content, social, email, research, etc.
+  title: string
+  content: string
+  status: string      // completed, pending, failed, review
+  createdAt: string   // ISO
+  metadata?: Record<string, unknown>
+}
+
 export interface Integration {
   id: string
   name: string
@@ -83,4 +107,6 @@ export interface Integration {
   fetchTransactions?(): Promise<Transaction[]>
   fetchAccounts?(): Promise<Account[]>
   fetchActivity?(): Promise<Activity[]>
+  fetchHealthMetrics?(): Promise<HealthMetrics[]>
+  fetchAgentOutputs?(): Promise<AgentOutput[]>
 }

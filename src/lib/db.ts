@@ -49,6 +49,40 @@ function initSchema(db: Database.Database) {
       message TEXT,
       ran_at INTEGER NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS health_metrics (
+      date TEXT PRIMARY KEY,
+      steps INTEGER,
+      heart_rate_resting INTEGER,
+      heart_rate_avg INTEGER,
+      heart_rate_max INTEGER,
+      sleep_duration_seconds INTEGER,
+      sleep_score INTEGER,
+      sleep_deep_seconds INTEGER,
+      sleep_light_seconds INTEGER,
+      sleep_rem_seconds INTEGER,
+      stress INTEGER,
+      body_battery INTEGER,
+      hrv REAL,
+      spo2 REAL,
+      calories INTEGER,
+      active_minutes INTEGER,
+      source TEXT NOT NULL DEFAULT 'garmin',
+      synced_at INTEGER NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS agent_outputs (
+      id TEXT PRIMARY KEY,
+      agent_name TEXT NOT NULL,
+      agent_type TEXT NOT NULL,
+      title TEXT NOT NULL,
+      content TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'completed',
+      created_at TEXT NOT NULL,
+      metadata TEXT,
+      source TEXT NOT NULL DEFAULT 'marblism',
+      synced_at INTEGER NOT NULL
+    );
   `)
 }
 
@@ -131,6 +165,124 @@ export function setCache(key: string, value: unknown, ttlSeconds: number): void 
     VALUES (?, ?, ?)
     ON CONFLICT(key) DO UPDATE SET value = excluded.value, expires_at = excluded.expires_at
   `).run(key, JSON.stringify(value), expiresAt)
+}
+
+export function saveHealthMetrics(metrics: import('./integrations/base').HealthMetrics, source = 'garmin'): void {
+  const db = getDb()
+  db.prepare(`
+    INSERT INTO health_metrics (
+      date, steps, heart_rate_resting, heart_rate_avg, heart_rate_max,
+      sleep_duration_seconds, sleep_score, sleep_deep_seconds, sleep_light_seconds, sleep_rem_seconds,
+      stress, body_battery, hrv, spo2, calories, active_minutes, source, synced_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(date) DO UPDATE SET
+      steps = COALESCE(excluded.steps, steps),
+      heart_rate_resting = COALESCE(excluded.heart_rate_resting, heart_rate_resting),
+      heart_rate_avg = COALESCE(excluded.heart_rate_avg, heart_rate_avg),
+      heart_rate_max = COALESCE(excluded.heart_rate_max, heart_rate_max),
+      sleep_duration_seconds = COALESCE(excluded.sleep_duration_seconds, sleep_duration_seconds),
+      sleep_score = COALESCE(excluded.sleep_score, sleep_score),
+      sleep_deep_seconds = COALESCE(excluded.sleep_deep_seconds, sleep_deep_seconds),
+      sleep_light_seconds = COALESCE(excluded.sleep_light_seconds, sleep_light_seconds),
+      sleep_rem_seconds = COALESCE(excluded.sleep_rem_seconds, sleep_rem_seconds),
+      stress = COALESCE(excluded.stress, stress),
+      body_battery = COALESCE(excluded.body_battery, body_battery),
+      hrv = COALESCE(excluded.hrv, hrv),
+      spo2 = COALESCE(excluded.spo2, spo2),
+      calories = COALESCE(excluded.calories, calories),
+      active_minutes = COALESCE(excluded.active_minutes, active_minutes),
+      synced_at = excluded.synced_at
+  `).run(
+    metrics.date,
+    metrics.steps ?? null,
+    metrics.heartRate?.resting ?? null,
+    metrics.heartRate?.avg ?? null,
+    metrics.heartRate?.max ?? null,
+    metrics.sleep?.durationSeconds ?? null,
+    metrics.sleep?.score ?? null,
+    metrics.sleep?.deepSeconds ?? null,
+    metrics.sleep?.lightSeconds ?? null,
+    metrics.sleep?.remSeconds ?? null,
+    metrics.stress ?? null,
+    metrics.bodyBattery ?? null,
+    metrics.hrv ?? null,
+    metrics.spo2 ?? null,
+    metrics.calories ?? null,
+    metrics.activeMinutes ?? null,
+    source,
+    Date.now()
+  )
+}
+
+export function getHealthMetrics(days = 7): import('./integrations/base').HealthMetrics[] {
+  const db = getDb()
+  const since = new Date(Date.now() - days * 24 * 3600 * 1000).toISOString().split('T')[0]
+  const rows = db.prepare(`
+    SELECT * FROM health_metrics WHERE date >= ? ORDER BY date DESC
+  `).all(since) as Record<string, unknown>[]
+  return rows.map(r => ({
+    date: r.date as string,
+    steps: r.steps as number | undefined,
+    heartRate: (r.heart_rate_resting || r.heart_rate_avg || r.heart_rate_max) ? {
+      resting: r.heart_rate_resting as number | undefined,
+      avg: r.heart_rate_avg as number | undefined,
+      max: r.heart_rate_max as number | undefined,
+    } : undefined,
+    sleep: r.sleep_duration_seconds ? {
+      durationSeconds: r.sleep_duration_seconds as number,
+      score: r.sleep_score as number | undefined,
+      deepSeconds: r.sleep_deep_seconds as number | undefined,
+      lightSeconds: r.sleep_light_seconds as number | undefined,
+      remSeconds: r.sleep_rem_seconds as number | undefined,
+    } : undefined,
+    stress: r.stress as number | undefined,
+    bodyBattery: r.body_battery as number | undefined,
+    hrv: r.hrv as number | undefined,
+    spo2: r.spo2 as number | undefined,
+    calories: r.calories as number | undefined,
+    activeMinutes: r.active_minutes as number | undefined,
+  }))
+}
+
+export function saveAgentOutput(output: import('./integrations/base').AgentOutput, source = 'marblism'): void {
+  const db = getDb()
+  db.prepare(`
+    INSERT INTO agent_outputs (id, agent_name, agent_type, title, content, status, created_at, metadata, source, synced_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET
+      status = excluded.status,
+      content = excluded.content,
+      metadata = excluded.metadata,
+      synced_at = excluded.synced_at
+  `).run(
+    output.id,
+    output.agentName,
+    output.agentType,
+    output.title,
+    output.content,
+    output.status,
+    output.createdAt,
+    output.metadata ? JSON.stringify(output.metadata) : null,
+    source,
+    Date.now()
+  )
+}
+
+export function getAgentOutputs(limit = 20): import('./integrations/base').AgentOutput[] {
+  const db = getDb()
+  const rows = db.prepare(`
+    SELECT * FROM agent_outputs ORDER BY created_at DESC LIMIT ?
+  `).all(limit) as Record<string, unknown>[]
+  return rows.map(r => ({
+    id: r.id as string,
+    agentName: r.agent_name as string,
+    agentType: r.agent_type as string,
+    title: r.title as string,
+    content: r.content as string,
+    status: r.status as string,
+    createdAt: r.created_at as string,
+    metadata: r.metadata ? JSON.parse(r.metadata as string) : undefined,
+  }))
 }
 
 export function logSync(integrationId: string, widget: string, status: string, message?: string): void {

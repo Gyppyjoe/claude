@@ -19,8 +19,12 @@ import { googleIntegration } from './google'
 import { todoistIntegration } from './todoist'
 import { plaidIntegration } from './plaid'
 import { stravaIntegration } from './strava'
+import { garminIntegration } from './garmin'
+import { marblismIntegration } from './marblism'
 
 registerIntegration(googleIntegration)
 registerIntegration(todoistIntegration)
 registerIntegration(plaidIntegration)
 registerIntegration(stravaIntegration)
+registerIntegration(garminIntegration)
+registerIntegration(marblismIntegration)
