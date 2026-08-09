@@ -41,6 +41,94 @@ const COLOR_CLASSES: Record<string, { bg: string; border: string; badge: string;
     btn: 'bg-blue-600',
     btnHover: 'hover:bg-blue-700',
   },
+  teal: {
+    bg: 'bg-teal-950/30',
+    border: 'border-teal-900',
+    badge: 'bg-teal-900/50 text-teal-400 border-teal-800',
+    btn: 'bg-teal-600',
+    btnHover: 'hover:bg-teal-700',
+  },
+  purple: {
+    bg: 'bg-purple-950/30',
+    border: 'border-purple-900',
+    badge: 'bg-purple-900/50 text-purple-400 border-purple-800',
+    btn: 'bg-purple-600',
+    btnHover: 'hover:bg-purple-700',
+  },
+}
+
+// Garmin connects via the Python sync script, not OAuth
+function GarminScriptInfo({ connected }: { connected: boolean }) {
+  return (
+    <div className="space-y-2">
+      {connected ? (
+        <p className="text-xs text-teal-400">
+          ✓ Data synced. Re-run the script to refresh:
+        </p>
+      ) : (
+        <p className="text-xs text-gray-400 mb-2">
+          Sync via the included Python script — no OAuth approval needed.
+        </p>
+      )}
+      <code className="block text-xs text-teal-300 bg-gray-950 px-3 py-2 rounded-lg font-mono">
+        python scripts/garmin_sync.py --days 30
+      </code>
+      <p className="text-xs text-gray-600">
+        First run will prompt for an email MFA code. Sessions persist automatically after that.
+      </p>
+    </div>
+  )
+}
+
+// Marblism connects via API key (no OAuth redirect)
+function MarblismKeyForm({ onSuccess }: { onSuccess: () => void }) {
+  const [key, setKey] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault()
+    setSaving(true)
+    setError(null)
+    try {
+      const res = await fetch('/api/integrations/apikey/marblism', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ key }),
+      })
+      const data = await res.json()
+      if (data.ok) {
+        onSuccess()
+        setKey('')
+      } else {
+        setError(data.error || 'Failed to save')
+      }
+    } catch {
+      setError('Network error')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-2">
+      <input
+        type="password"
+        value={key}
+        onChange={e => setKey(e.target.value)}
+        placeholder="Paste your Marblism API key"
+        className="w-full text-xs bg-gray-950 border border-gray-700 text-gray-100 px-3 py-2 rounded-lg focus:outline-none focus:border-purple-600 placeholder-gray-600"
+      />
+      <button
+        type="submit"
+        disabled={saving || !key.trim()}
+        className="px-4 py-2 bg-purple-600 hover:bg-purple-700 disabled:opacity-50 text-white text-sm rounded-lg transition-colors"
+      >
+        {saving ? 'Saving…' : 'Connect Marblism'}
+      </button>
+      {error && <p className="text-xs text-red-400">{error}</p>}
+    </form>
+  )
 }
 
 function PlaidConnectButton({ onSuccess }: { onSuccess: () => void }) {
@@ -169,7 +257,22 @@ export default function IntegrationsPage() {
               </div>
 
               <div className="mt-4">
-                {integration.connected ? (
+                {integration.id === 'garmin' ? (
+                  <div className="space-y-3">
+                    <GarminScriptInfo connected={integration.connected} />
+                    {integration.connected && (
+                      <button
+                        onClick={() => handleDisconnect(integration.id)}
+                        disabled={disconnecting === integration.id}
+                        className="px-3 py-1.5 bg-gray-800 hover:bg-gray-700 disabled:opacity-50 text-gray-400 text-xs rounded-lg transition-colors border border-gray-700"
+                      >
+                        {disconnecting === integration.id ? 'Clearing…' : 'Clear connection'}
+                      </button>
+                    )}
+                  </div>
+                ) : integration.id === 'marblism' && !integration.connected ? (
+                  <MarblismKeyForm onSuccess={loadIntegrations} />
+                ) : integration.connected ? (
                   <button
                     onClick={() => handleDisconnect(integration.id)}
                     disabled={disconnecting === integration.id}
@@ -219,6 +322,19 @@ export default function IntegrationsPage() {
             <a href="https://www.strava.com/settings/api" target="_blank" rel="noopener noreferrer" className="text-blue-400 hover:underline">
               strava.com/settings/api
             </a>.
+          </p>
+          <p>
+            <strong className="text-gray-400">Garmin:</strong> Add{' '}
+            <code className="bg-gray-800 px-1 rounded">GARMIN_EMAIL</code> and{' '}
+            <code className="bg-gray-800 px-1 rounded">GARMIN_PASSWORD</code> to your{' '}
+            <code className="bg-gray-800 px-1 rounded">.env</code>, then run{' '}
+            <code className="bg-gray-800 px-1 rounded">pip install -r scripts/requirements.txt</code>{' '}
+            and <code className="bg-gray-800 px-1 rounded">python scripts/garmin_sync.py</code>.
+          </p>
+          <p>
+            <strong className="text-gray-400">Marblism:</strong> Enter your API key from the Marblism dashboard → Settings → API Keys.
+            Also set <code className="bg-gray-800 px-1 rounded">MARBLISM_API_URL</code> in{' '}
+            <code className="bg-gray-800 px-1 rounded">.env</code>.
           </p>
         </div>
         <p className="mt-3 text-xs text-gray-600">

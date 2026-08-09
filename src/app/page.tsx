@@ -7,6 +7,8 @@ import TasksWidget from '@/components/widgets/TasksWidget'
 import FinanceWidget from '@/components/widgets/FinanceWidget'
 import EmailWidget from '@/components/widgets/EmailWidget'
 import ActivityWidget from '@/components/widgets/ActivityWidget'
+import HealthWidget from '@/components/widgets/HealthWidget'
+import AgentsWidget from '@/components/widgets/AgentsWidget'
 import IntegrationsPage from '@/components/IntegrationsPage'
 
 type Tab = 'dashboard' | 'integrations'
@@ -16,6 +18,8 @@ const SERVICE_NAMES: Record<string, string> = {
   todoist: 'Todoist',
   plaid: 'Plaid',
   strava: 'Strava',
+  garmin: 'Garmin Connect',
+  marblism: 'Marblism',
 }
 
 function Toast({ message, onClose }: { message: string; onClose: () => void }) {
@@ -102,18 +106,24 @@ function DashboardContent() {
       {/* Main Content */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
         {activeTab === 'dashboard' && (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {/* Left Column */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6">
+            {/* Column 1: Schedule & Tasks */}
             <div className="space-y-6">
               <CalendarWidget />
               <TasksWidget />
             </div>
 
-            {/* Right Column */}
+            {/* Column 2: Communication & Finance */}
             <div className="space-y-6">
               <EmailWidget />
               <FinanceWidget />
+            </div>
+
+            {/* Column 3: Health & Activity & AI */}
+            <div className="space-y-6 lg:col-span-2 xl:col-span-1">
+              <HealthWidget />
               <ActivityWidget />
+              <AgentsWidget />
             </div>
           </div>
         )}
